@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-accent: #e31e24;
+  --color-accent-dark: #b8161b;
+  --color-accent-soft: #fdeceb;
+  --color-paper: #fafaf8;
+  --color-ink: #171717;
+  --color-muted: #5c5c5c;
+  --color-line: #e7e5e2;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* Ruang untuk navbar sticky saat lompat ke anchor */
+  scroll-padding-top: 5rem;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Animasi fade-in halus (dipicu oleh komponen FadeIn) */
+.fade-in {
+  opacity: 0;
+  transform: translateY(12px);
+  transition: opacity 700ms ease-out, transform 700ms ease-out;
+}
+.fade-in.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .fade-in { opacity: 1; transform: none; transition: none; }
+}
