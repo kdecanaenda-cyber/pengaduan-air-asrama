@@ -1,28 +1,40 @@
 import { NextResponse } from "next/server";
-import { promises as fs } from "fs";
-import path from "path";
-import { randomUUID } from "crypto";
+import { randomBytes } from "crypto";
 import { validasiPengaduan, type DataPengaduan } from "@/lib/pengaduan";
 
-// Penyimpanan sementara: file JSON lokal di /data.
-// Catatan: cara ini hanya untuk pengembangan. Di hosting serverless (mis. Vercel)
-// sistem file bersifat read-only/sementara, jadi gunakan database.
-const DATA_DIR = path.join(process.cwd(), "data");
-const DATA_FILE = path.join(DATA_DIR, "pengaduan.json");
-const UPLOAD_DIR = path.join(DATA_DIR, "uploads");
+// Route ini TIDAK menulis ke filesystem, sehingga aman dijalankan di Vercel
+// (filesystem serverless Vercel bersifat read-only).
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-const EKSTENSI: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
+type Laporan = DataPengaduan & {
+  id: string;
+  foto: { nama: string; tipe: string; ukuran: number } | null;
+  status: "menunggu-verifikasi";
+  dibuatPada: string;
 };
+
+// Penyimpanan sementara di memori.
+// PERHATIAN: data ini HILANG saat server restart / instance serverless berganti,
+// dan tidak dibagi antar-instance. Hanya untuk demo — gunakan database untuk produksi.
+const laporanSementara: Laporan[] = [];
+const MAKS_DI_MEMORI = 200;
+
+/** Nomor tiket, contoh: LAP-20261207-7F3A9C */
+function buatNomorTiket(): string {
+  const tgl = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  return `LAP-${tgl}-${randomBytes(3).toString("hex").toUpperCase()}`;
+}
 
 export async function POST(req: Request) {
   let form: FormData;
   try {
     form = await req.formData();
   } catch {
-    return NextResponse.json({ message: "Format data tidak valid." }, { status: 400 });
+    return NextResponse.json(
+      { message: "Format data tidak valid. Muat ulang halaman lalu coba lagi." },
+      { status: 400 },
+    );
   }
 
   const str = (k: string) => String(form.get(k) ?? "").trim();
@@ -40,53 +52,54 @@ export async function POST(req: Request) {
   // Validasi ulang di server — jangan hanya mengandalkan validasi di browser.
   const errors = validasiPengaduan(data, foto);
   if (Object.keys(errors).length > 0) {
-    return NextResponse.json({ message: "Data belum valid.", errors }, { status: 422 });
+    return NextResponse.json(
+      { message: "Beberapa isian belum sesuai:", errors },
+      { status: 422 },
+    );
   }
 
-  const id = `LAP-${Date.now().toString(36).toUpperCase()}`;
-
   try {
-    await fs.mkdir(UPLOAD_DIR, { recursive: true });
-
-    let namaFoto: string | null = null;
-    if (foto) {
-      // TODO: ganti dengan object storage (S3, Cloudinary, Supabase Storage, dll).
-      namaFoto = `${id}-${randomUUID()}.${EKSTENSI[foto.type]}`;
-      await fs.writeFile(path.join(UPLOAD_DIR, namaFoto), Buffer.from(await foto.arrayBuffer()));
-    }
-
-    const laporan = {
-      id,
+    const laporan: Laporan = {
+      id: buatNomorTiket(),
       ...data,
-      foto: namaFoto,
+      // Foto belum disimpan — hanya metadatanya yang dicatat.
+      // TODO: unggah `foto` ke object storage (Vercel Blob, Cloudinary,
+      // Supabase Storage, S3, dll) lalu simpan URL-nya di sini.
+      foto: foto ? { nama: foto.name, tipe: foto.type, ukuran: foto.size } : null,
       status: "menunggu-verifikasi",
       dibuatPada: new Date().toISOString(),
     };
 
     // ------------------------------------------------------------------
     // TODO: SAMBUNGKAN DATABASE DI SINI.
-    // Ganti blok baca-tulis file JSON di bawah dengan insert ke database,
-    // contoh dengan Prisma:
-    //   await prisma.pengaduan.create({ data: laporan });
-    // atau Supabase:
-    //   await supabase.from("pengaduan").insert(laporan);
+    // Ganti penyimpanan di memori di bawah dengan insert ke database, contoh:
+    //   Prisma:   await prisma.pengaduan.create({ data: laporan });
+    //   Supabase: await supabase.from("pengaduan").insert(laporan);
+    //   Vercel Postgres / Neon: await sql`INSERT INTO pengaduan ...`;
     // ------------------------------------------------------------------
-    let semua: unknown[] = [];
-    try {
-      semua = JSON.parse(await fs.readFile(DATA_FILE, "utf8"));
-    } catch {
-      // File belum ada — mulai dari array kosong.
-    }
-    semua.push(laporan);
-    await fs.writeFile(DATA_FILE, JSON.stringify(semua, null, 2));
+    laporanSementara.push(laporan);
+    if (laporanSementara.length > MAKS_DI_MEMORI) laporanSementara.shift();
 
-    console.log("[pengaduan] laporan baru:", laporan.id, laporan.gedung, laporan.kamar, laporan.jenis);
+    // console.log aman di Vercel — muncul di tab "Logs" pada dashboard project.
+    console.log(
+      "[pengaduan] laporan baru:",
+      laporan.id,
+      laporan.gedung,
+      laporan.kamar,
+      laporan.jenis,
+    );
 
     // TODO: kirim notifikasi ke pengelola (email/WhatsApp) bila diperlukan.
 
-    return NextResponse.json({ id }, { status: 201 });
+    return NextResponse.json(
+      { id: laporan.id, message: "Laporan berhasil dikirim." },
+      { status: 201 },
+    );
   } catch (err) {
-    console.error("[pengaduan] gagal menyimpan:", err);
-    return NextResponse.json({ message: "Gagal menyimpan laporan." }, { status: 500 });
+    console.error("[pengaduan] gagal memproses laporan:", err);
+    return NextResponse.json(
+      { message: "Terjadi kesalahan di server saat memproses laporan. Coba lagi beberapa saat lagi." },
+      { status: 500 },
+    );
   }
 }

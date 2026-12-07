@@ -4,8 +4,8 @@ import { useRef, useState } from "react";
 import FadeIn from "./FadeIn";
 import SectionHeading from "./SectionHeading";
 import {
-  GEDUNG_ASRAMA,
   JENIS_MASALAH,
+  KELOMPOK_GEDUNG,
   validasiPengaduan,
   type DataPengaduan,
   type ErrorPengaduan,
@@ -59,6 +59,10 @@ export default function FormPengaduan() {
   const [errors, setErrors] = useState<ErrorPengaduan>({});
   const [status, setStatus] = useState<"idle" | "loading" | "sukses" | "gagal">("idle");
   const [nomorLaporan, setNomorLaporan] = useState("");
+  const [pesanGagal, setPesanGagal] = useState<{ judul: string; detail: string[] }>({
+    judul: "",
+    detail: [],
+  });
   const fotoRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -89,18 +93,36 @@ export default function FormPengaduan() {
       Object.entries(data).forEach(([k, v]) => fd.append(k, v.trim()));
       if (foto) fd.append("foto", foto);
       const res = await fetch("/api/pengaduan", { method: "POST", body: fd });
-      const json = await res.json();
-      if (!res.ok) {
-        if (json.errors) setErrors(json.errors);
+
+      // Respons bisa saja bukan JSON (mis. 413 dari platform hosting), jadi parse dengan aman.
+      const json: { id?: string; message?: string; errors?: ErrorPengaduan } = await res
+        .json()
+        .catch(() => ({}));
+
+      if (!res.ok || !json.id) {
+        const fieldErrors = json.errors ?? {};
+        setErrors(fieldErrors);
+        setPesanGagal({
+          judul:
+            res.status === 413
+              ? "Ukuran foto terlalu besar untuk dikirim. Gunakan foto maksimal 4 MB."
+              : json.message ?? `Laporan gagal dikirim (kode ${res.status}). Coba lagi beberapa saat lagi.`,
+          detail: Object.values(fieldErrors).filter((v): v is string => !!v),
+        });
         setStatus("gagal");
         return;
       }
+
       setNomorLaporan(json.id);
       setStatus("sukses");
       setData(KOSONG);
       setFoto(null);
       if (fotoRef.current) fotoRef.current.value = "";
     } catch {
+      setPesanGagal({
+        judul: "Tidak dapat terhubung ke server. Periksa koneksi internet kamu lalu coba lagi.",
+        detail: [],
+      });
       setStatus("gagal");
     }
   }
@@ -185,10 +207,14 @@ export default function FormPengaduan() {
                     className={inputCls(errors.gedung)}
                   >
                     <option value="">Pilih gedung</option>
-                    {GEDUNG_ASRAMA.map((g) => (
-                      <option key={g} value={g}>
-                        {g}
-                      </option>
+                    {KELOMPOK_GEDUNG.map((k) => (
+                      <optgroup key={k.label} label={k.label}>
+                        {k.gedung.map((g) => (
+                          <option key={g} value={g}>
+                            {g}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 </Field>
@@ -257,7 +283,7 @@ export default function FormPengaduan() {
                 />
               </Field>
 
-              <Field id="foto" label="Foto" optional error={errors.foto} hint="JPG, PNG, atau WEBP, maksimal 5 MB">
+              <Field id="foto" label="Foto" optional error={errors.foto} hint="JPG, PNG, atau WEBP, maksimal 4 MB">
                 <input
                   ref={fotoRef}
                   id="foto"
@@ -275,9 +301,16 @@ export default function FormPengaduan() {
               </Field>
 
               {status === "gagal" && (
-                <p role="alert" className="rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-dark">
-                  Laporan gagal dikirim. Periksa kembali isian kamu atau coba lagi beberapa saat lagi.
-                </p>
+                <div role="alert" className="rounded-xl bg-accent-soft px-4 py-3 text-sm text-accent-dark">
+                  <p className="font-medium">{pesanGagal.judul}</p>
+                  {pesanGagal.detail.length > 0 && (
+                    <ul className="mt-2 list-disc space-y-1 pl-5">
+                      {pesanGagal.detail.map((d) => (
+                        <li key={d}>{d}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               )}
 
               <div>

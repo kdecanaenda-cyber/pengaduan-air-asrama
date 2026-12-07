@@ -1,8 +1,5 @@
 node_modules
 .next
 next-env.d.ts
-# Data pengaduan lokal (berisi data pribadi mahasiswa)
-data/pengaduan.json
-data/uploads
 *.zip
 tsconfig.tsbuildinfo

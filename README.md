@@ -22,13 +22,15 @@ app/
   api/pengaduan/route.ts   # POST laporan (validasi + simpan)
 components/                # satu komponen per section
 lib/pengaduan.ts           # daftar gedung, jenis masalah, validasi bersama
-data/                      # pengaduan.json & uploads/ (dibuat otomatis, di-.gitignore)
 ```
 
 ## Catatan
 
-- Laporan disimpan sementara ke `data/pengaduan.json` dan foto ke `data/uploads/`.
-  Tempat menyambungkan database ditandai `TODO: SAMBUNGKAN DATABASE DI SINI`
-  di `app/api/pengaduan/route.ts`. Penyimpanan file tidak bekerja di hosting serverless.
-- Konten placeholder (gedung, format NIM, kontak, FAQ, dampak) ditandai `TODO`.
+- API route tidak menulis ke filesystem, jadi kompatibel dengan Vercel.
+  Laporan hanya disimpan sementara di memori server (hilang saat restart dan
+  tidak dibagi antar-instance) dan dicatat lewat `console.log` (tab Logs di Vercel).
+  Foto divalidasi (maks. 4 MB) tetapi belum diunggah ke mana pun.
+  Tempat menyambungkan database dan object storage ditandai `TODO` di
+  `app/api/pengaduan/route.ts`.
+- Konten placeholder (format NIM, kontak, FAQ, dampak) ditandai `TODO`.
   Cari dengan: `grep -rn TODO app components lib`
