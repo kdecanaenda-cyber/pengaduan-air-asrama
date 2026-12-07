@@ -27,6 +27,23 @@ function normalisasiUrl(raw: string): string {
       `SUPABASE_URL tidak valid ("${raw.slice(0, 60)}"). Contoh yang benar: https://abcdefgh.supabase.co`,
     );
   }
+  // Alamat website/dashboard Supabase (supabase.com) BUKAN alamat API project.
+  // Jika berupa URL dashboard (/dashboard/project/<ref>), ubah otomatis ke https://<ref>.supabase.co.
+  const host = url.hostname.toLowerCase();
+  if (host === "supabase.com" || host.endsWith(".supabase.com")) {
+    const ref = url.pathname.match(/\/project\/([a-z0-9]{10,40})(?:\/|$)/i)?.[1];
+    if (ref) {
+      const benar = `https://${ref.toLowerCase()}.supabase.co`;
+      console.warn(
+        `[supabase] SUPABASE_URL berisi alamat dashboard; memakai ${benar}. Sebaiknya perbarui env di Vercel.`,
+      );
+      return benar;
+    }
+    throw new KonfigurasiSupabaseError(
+      `SUPABASE_URL berisi alamat website Supabase (${url.origin}), bukan alamat API project. ` +
+        "Gunakan Project URL berbentuk https://<project-ref>.supabase.co dari Project Settings → Data API.",
+    );
+  }
   // Orang sering menyalin URL REST API lengkap; yang dibutuhkan hanya origin project-nya.
   if (url.pathname !== "/" && url.pathname !== "") {
     console.warn(`[supabase] path "${url.pathname}" pada SUPABASE_URL diabaikan; memakai ${url.origin}`);

@@ -77,7 +77,24 @@ function saranUntuk(e: ErrorMentah): string | null {
   return null;
 }
 
+/** Balasan berupa halaman HTML berarti permintaan tidak sampai ke API Supabase. */
+function balasanHtml(e: ErrorMentah): boolean {
+  return /^\s*<(!doctype|html|head|body)/i.test(`${e.message ?? ""}${e.details ?? ""}`);
+}
+
 function bungkusError(langkah: string, e: ErrorMentah): SupabaseOperasiError {
+  if (balasanHtml(e)) {
+    return new SupabaseOperasiError({
+      langkah,
+      message: "Server membalas dengan halaman HTML, bukan respons API Supabase.",
+      details: null,
+      hint: null,
+      code: e.code ? String(e.code) : null,
+      saran:
+        "SUPABASE_URL kemungkinan salah. Gunakan Project URL berbentuk https://<project-ref>.supabase.co " +
+        "dari Project Settings → Data API (bukan alamat supabase.com atau dashboard).",
+    });
+  }
   return new SupabaseOperasiError({
     langkah,
     message: e.message || e.error || "Error tanpa pesan dari Supabase.",
