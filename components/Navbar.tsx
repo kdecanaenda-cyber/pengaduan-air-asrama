@@ -35,6 +35,14 @@ export default function Navbar() {
               </a>
             </li>
           ))}
+          <li className="ml-2">
+            <a
+              href="/admin"
+              className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:border-accent hover:text-accent"
+            >
+              Admin
+            </a>
+          </li>
         </ul>
 
         <button
@@ -68,6 +76,16 @@ export default function Navbar() {
               </a>
             </li>
           ))}
+          <li className="mt-2 border-t border-line/70 pt-3">
+            <a
+              href="/admin"
+              onClick={() => setOpen(false)}
+              className="flex items-center justify-between rounded-lg px-2 py-3 text-base font-medium text-ink hover:bg-black/[0.04]"
+            >
+              Admin
+              <span aria-hidden="true" className="text-muted">→</span>
+            </a>
+          </li>
         </ul>
       )}
     </header>

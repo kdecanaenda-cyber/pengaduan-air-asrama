@@ -2,11 +2,17 @@ import FadeIn from "./FadeIn";
 import SectionHeading from "./SectionHeading";
 
 const KONTAK = [
-  // TODO: ganti email placeholder ini dengan email resmi pengelola asrama.
-  { label: "Email", nilai: "pengelola.asrama@example.ac.id", href: "mailto:pengelola.asrama@example.ac.id" },
   { label: "WhatsApp", nilai: "0813-4912-2258", href: "https://wa.me/6281349122258" },
   { label: "Kantor", nilai: "Gedung Pengelola Asrama Telkom University", href: null },
-  { label: "Jam layanan", nilai: "Senin–Jumat, 08.00–16.00 WIB", href: null },
+  {
+    label: "Jam layanan",
+    nilai: (
+      <>
+        Senin–Jumat, <span className="whitespace-nowrap">08.00–16.00 WIB</span>
+      </>
+    ),
+    href: null,
+  },
 ];
 
 export default function Kontak() {
@@ -22,9 +28,9 @@ export default function Kontak() {
           />
         </FadeIn>
         <FadeIn delay={100}>
-          <dl className="mt-12 grid gap-4 sm:grid-cols-2">
+          <dl className="mt-12 grid gap-4 sm:grid-cols-3">
             {KONTAK.map((k) => (
-              <div key={k.label} className="rounded-2xl border border-line bg-paper p-6">
+              <div key={k.label} className="h-full rounded-2xl border border-line bg-paper p-6">
                 <dt className="text-sm text-muted">{k.label}</dt>
                 <dd className="mt-1 font-medium text-ink">
                   {k.href ? (

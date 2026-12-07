@@ -57,5 +57,5 @@ Sesi berlaku 8 jam; mengganti `ADMIN_PASSWORD` membatalkan semua sesi.
 
 ## Catatan
 
-- Konten placeholder (email pengelola, format NIM, FAQ, dampak) ditandai `TODO`.
+- Konten placeholder (format NIM, FAQ, dampak) ditandai `TODO`.
   Cari dengan: `grep -rn TODO app components lib`
