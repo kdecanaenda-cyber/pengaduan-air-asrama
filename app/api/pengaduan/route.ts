@@ -1,30 +1,10 @@
 import { NextResponse } from "next/server";
-import { randomBytes } from "crypto";
 import { validasiPengaduan, type DataPengaduan } from "@/lib/pengaduan";
+import { DatabaseBelumSiapError, simpanLaporan } from "@/lib/db";
 
-// Route ini TIDAK menulis ke filesystem, sehingga aman dijalankan di Vercel
-// (filesystem serverless Vercel bersifat read-only).
+// Tidak menulis ke filesystem — aman untuk Vercel. Data disimpan ke Supabase (lihat lib/db.ts).
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-type Laporan = DataPengaduan & {
-  id: string;
-  foto: { nama: string; tipe: string; ukuran: number } | null;
-  status: "menunggu-verifikasi";
-  dibuatPada: string;
-};
-
-// Penyimpanan sementara di memori.
-// PERHATIAN: data ini HILANG saat server restart / instance serverless berganti,
-// dan tidak dibagi antar-instance. Hanya untuk demo — gunakan database untuk produksi.
-const laporanSementara: Laporan[] = [];
-const MAKS_DI_MEMORI = 200;
-
-/** Nomor tiket, contoh: LAP-20261207-7F3A9C */
-function buatNomorTiket(): string {
-  const tgl = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  return `LAP-${tgl}-${randomBytes(3).toString("hex").toUpperCase()}`;
-}
 
 export async function POST(req: Request) {
   let form: FormData;
@@ -52,54 +32,24 @@ export async function POST(req: Request) {
   // Validasi ulang di server — jangan hanya mengandalkan validasi di browser.
   const errors = validasiPengaduan(data, foto);
   if (Object.keys(errors).length > 0) {
-    return NextResponse.json(
-      { message: "Beberapa isian belum sesuai:", errors },
-      { status: 422 },
-    );
+    return NextResponse.json({ message: "Beberapa isian belum sesuai:", errors }, { status: 422 });
   }
 
   try {
-    const laporan: Laporan = {
-      id: buatNomorTiket(),
-      ...data,
-      // Foto belum disimpan — hanya metadatanya yang dicatat.
-      // TODO: unggah `foto` ke object storage (Vercel Blob, Cloudinary,
-      // Supabase Storage, S3, dll) lalu simpan URL-nya di sini.
-      foto: foto ? { nama: foto.name, tipe: foto.type, ukuran: foto.size } : null,
-      status: "menunggu-verifikasi",
-      dibuatPada: new Date().toISOString(),
-    };
-
-    // ------------------------------------------------------------------
-    // TODO: SAMBUNGKAN DATABASE DI SINI.
-    // Ganti penyimpanan di memori di bawah dengan insert ke database, contoh:
-    //   Prisma:   await prisma.pengaduan.create({ data: laporan });
-    //   Supabase: await supabase.from("pengaduan").insert(laporan);
-    //   Vercel Postgres / Neon: await sql`INSERT INTO pengaduan ...`;
-    // ------------------------------------------------------------------
-    laporanSementara.push(laporan);
-    if (laporanSementara.length > MAKS_DI_MEMORI) laporanSementara.shift();
-
-    // console.log aman di Vercel — muncul di tab "Logs" pada dashboard project.
-    console.log(
-      "[pengaduan] laporan baru:",
-      laporan.id,
-      laporan.gedung,
-      laporan.kamar,
-      laporan.jenis,
-    );
-
+    const id = await simpanLaporan(data, foto);
+    console.log("[pengaduan] laporan baru:", id, data.gedung, data.kamar, data.jenis);
     // TODO: kirim notifikasi ke pengelola (email/WhatsApp) bila diperlukan.
-
-    return NextResponse.json(
-      { id: laporan.id, message: "Laporan berhasil dikirim." },
-      { status: 201 },
-    );
+    return NextResponse.json({ id, message: "Laporan berhasil dikirim." }, { status: 201 });
   } catch (err) {
-    console.error("[pengaduan] gagal memproses laporan:", err);
+    console.error("[pengaduan] gagal menyimpan laporan:", err);
+    const belumSiap = err instanceof DatabaseBelumSiapError;
     return NextResponse.json(
-      { message: "Terjadi kesalahan di server saat memproses laporan. Coba lagi beberapa saat lagi." },
-      { status: 500 },
+      {
+        message: belumSiap
+          ? "Layanan laporan belum siap (database belum dikonfigurasi). Hubungi pengelola asrama."
+          : "Terjadi kesalahan di server saat menyimpan laporan. Coba lagi beberapa saat lagi.",
+      },
+      { status: belumSiap ? 503 : 500 },
     );
   }
 }

@@ -1,11 +1,11 @@
 import FadeIn from "./FadeIn";
 import SectionHeading from "./SectionHeading";
 
-// TODO: ganti semua kontak di bawah dengan data pengelola asrama yang asli.
 const KONTAK = [
+  // TODO: ganti email placeholder ini dengan email resmi pengelola asrama.
   { label: "Email", nilai: "pengelola.asrama@example.ac.id", href: "mailto:pengelola.asrama@example.ac.id" },
-  { label: "WhatsApp", nilai: "+62 812-0000-0000", href: "https://wa.me/6281200000000" },
-  { label: "Kantor", nilai: "Gedung Pengelola Asrama, lantai 1", href: null },
+  { label: "WhatsApp", nilai: "0813-4912-2258", href: "https://wa.me/6281349122258" },
+  { label: "Kantor", nilai: "Gedung Pengelola Asrama Telkom University", href: null },
   { label: "Jam layanan", nilai: "Senin–Jumat, 08.00–16.00 WIB", href: null },
 ];
 

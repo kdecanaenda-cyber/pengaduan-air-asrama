@@ -1,19 +1,14 @@
 // Konstanta & validasi yang dipakai bersama oleh form (client) dan API route (server).
 
-// Daftar gedung asrama, dikelompokkan untuk dropdown (<optgroup>).
-export const KELOMPOK_GEDUNG = [
-  {
-    label: "Gedung Putri (A – F)",
-    gedung: ["Gedung A", "Gedung B", "Gedung C", "Gedung D", "Gedung E", "Gedung F"],
-  },
-  {
-    label: "Gedung Putra (1 – 12)",
-    gedung: Array.from({ length: 12 }, (_, i) => `Gedung ${i + 1}`),
-  },
-] as const;
+// Daftar gedung asrama (urutan sesuai tampilan dropdown).
+export const GEDUNG_ASRAMA: readonly string[] = [
+  ..."ABCDEF".split("").map((h) => `Gedung ${h}`),
+  ...Array.from({ length: 12 }, (_, i) => `Gedung ${i + 1}`),
+];
 
-// Daftar datar seluruh gedung — dipakai untuk validasi di client & server.
-export const GEDUNG_ASRAMA: readonly string[] = KELOMPOK_GEDUNG.flatMap((k) => k.gedung);
+// Status laporan — harus sama dengan CHECK constraint di supabase/schema.sql.
+export const STATUS_LAPORAN = ["Menunggu", "Diproses", "Selesai"] as const;
+export type StatusLaporan = (typeof STATUS_LAPORAN)[number];
 
 export const JENIS_MASALAH = [
   { value: "keruh", label: "Keruh" },

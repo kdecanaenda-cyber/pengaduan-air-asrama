@@ -18,19 +18,44 @@ Membutuhkan Node.js 18.18 atau lebih baru.
 ```
 app/
   page.tsx                 # merangkai semua section
+  admin/page.tsx           # halaman admin (/admin), dilindungi password
   layout.tsx, globals.css  # font Inter, warna, animasi fade-in
   api/pengaduan/route.ts   # POST laporan (validasi + simpan)
-components/                # satu komponen per section
-lib/pengaduan.ts           # daftar gedung, jenis masalah, validasi bersama
+  api/admin/...            # login, logout, ubah status laporan
+components/                # satu komponen per section (+ components/admin)
+lib/pengaduan.ts           # daftar gedung, jenis masalah, status, validasi bersama
+lib/db.ts                  # akses Supabase (server only)
+lib/auth.ts                # sesi admin (cookie bertanda tangan HMAC)
+supabase/schema.sql        # skema tabel — jalankan di SQL Editor Supabase
 ```
+
+## Menyambungkan Supabase
+
+1. Buat project di https://supabase.com.
+2. Buka **SQL Editor → New query**, tempel seluruh isi `supabase/schema.sql`, klik **Run**.
+   Ini membuat tabel `laporan` (RLS aktif) dan bucket foto private `foto-laporan`.
+3. Ambil **Project URL** dan **service_role key** di **Project Settings → API**.
+4. Isi environment variables (lihat `.env.example`):
+   - Lokal: salin `.env.example` menjadi `.env.local`, lalu isi.
+   - Vercel: **Project → Settings → Environment Variables**, lalu **Redeploy**.
+
+| Variabel | Keterangan |
+| --- | --- |
+| `SUPABASE_URL` | URL project Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | Kunci rahasia server. Jangan diberi prefix `NEXT_PUBLIC_`. |
+| `ADMIN_PASSWORD` | Password/PIN halaman `/admin`. Wajib di produksi. |
+
+Tanpa Supabase, `npm run dev` menyimpan laporan di memori (hilang saat restart).
+Di produksi, tanpa Supabase pengiriman laporan ditolak dengan pesan jelas (503).
+
+## Halaman admin
+
+Buka `/admin`, masukkan `ADMIN_PASSWORD` (saat development tanpa variabel ini: `123456`).
+Admin bisa melihat semua laporan terbaru, memfilter per gedung/status, membuka foto,
+dan mengubah status **Menunggu → Diproses → Selesai** (bisa dikembalikan satu langkah).
+Sesi berlaku 8 jam; mengganti `ADMIN_PASSWORD` membatalkan semua sesi.
 
 ## Catatan
 
-- API route tidak menulis ke filesystem, jadi kompatibel dengan Vercel.
-  Laporan hanya disimpan sementara di memori server (hilang saat restart dan
-  tidak dibagi antar-instance) dan dicatat lewat `console.log` (tab Logs di Vercel).
-  Foto divalidasi (maks. 4 MB) tetapi belum diunggah ke mana pun.
-  Tempat menyambungkan database dan object storage ditandai `TODO` di
-  `app/api/pengaduan/route.ts`.
-- Konten placeholder (format NIM, kontak, FAQ, dampak) ditandai `TODO`.
+- Konten placeholder (email pengelola, format NIM, FAQ, dampak) ditandai `TODO`.
   Cari dengan: `grep -rn TODO app components lib`

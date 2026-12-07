@@ -3,3 +3,7 @@ node_modules
 next-env.d.ts
 *.zip
 tsconfig.tsbuildinfo
+
+# Environment variables (rahasia)
+.env
+.env*.local

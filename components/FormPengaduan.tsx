@@ -4,8 +4,8 @@ import { useRef, useState } from "react";
 import FadeIn from "./FadeIn";
 import SectionHeading from "./SectionHeading";
 import {
+  GEDUNG_ASRAMA,
   JENIS_MASALAH,
-  KELOMPOK_GEDUNG,
   validasiPengaduan,
   type DataPengaduan,
   type ErrorPengaduan,
@@ -207,14 +207,10 @@ export default function FormPengaduan() {
                     className={inputCls(errors.gedung)}
                   >
                     <option value="">Pilih gedung</option>
-                    {KELOMPOK_GEDUNG.map((k) => (
-                      <optgroup key={k.label} label={k.label}>
-                        {k.gedung.map((g) => (
-                          <option key={g} value={g}>
-                            {g}
-                          </option>
-                        ))}
-                      </optgroup>
+                    {GEDUNG_ASRAMA.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
                     ))}
                   </select>
                 </Field>
