@@ -24,7 +24,8 @@ app/
   api/admin/...            # login, logout, ubah status laporan
 components/                # satu komponen per section (+ components/admin)
 lib/pengaduan.ts           # daftar gedung, jenis masalah, status, validasi bersama
-lib/db.ts                  # akses Supabase (server only)
+lib/supabase.ts            # inisialisasi & validasi client Supabase (server only)
+lib/db.ts                  # simpan/baca laporan (Supabase atau memori saat dev)
 lib/auth.ts                # sesi admin (cookie bertanda tangan HMAC)
 supabase/schema.sql        # skema tabel — jalankan di SQL Editor Supabase
 ```
@@ -34,7 +35,8 @@ supabase/schema.sql        # skema tabel — jalankan di SQL Editor Supabase
 1. Buat project di https://supabase.com.
 2. Buka **SQL Editor → New query**, tempel seluruh isi `supabase/schema.sql`, klik **Run**.
    Ini membuat tabel `laporan` (RLS aktif) dan bucket foto private `foto-laporan`.
-3. Ambil **Project URL** dan **service_role key** di **Project Settings → API**.
+3. Ambil **Project URL** dan **secret key** (`sb_secret_...`, menu **API Keys**) atau
+   **service_role key** lama (`eyJ...`, menu **Legacy API Keys**). Jangan pakai anon/publishable key.
 4. Isi environment variables (lihat `.env.example`):
    - Lokal: salin `.env.example` menjadi `.env.local`, lalu isi.
    - Vercel: **Project → Settings → Environment Variables**, lalu **Redeploy**.
@@ -42,11 +44,13 @@ supabase/schema.sql        # skema tabel — jalankan di SQL Editor Supabase
 | Variabel | Keterangan |
 | --- | --- |
 | `SUPABASE_URL` | URL project Supabase |
-| `SUPABASE_SERVICE_ROLE_KEY` | Kunci rahasia server. Jangan diberi prefix `NEXT_PUBLIC_`. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Kunci rahasia server: `sb_secret_...` atau JWT service_role. Boleh juga diisi lewat nama `SUPABASE_SECRET_KEY`. Jangan diberi prefix `NEXT_PUBLIC_`. |
 | `ADMIN_PASSWORD` | Password/PIN halaman `/admin`. Wajib di produksi. |
 
 Tanpa Supabase, `npm run dev` menyimpan laporan di memori (hilang saat restart).
 Di produksi, tanpa Supabase pengiriman laporan ditolak dengan pesan jelas (503).
+Jika penyimpanan gagal, respons API dan form menampilkan detail error asli Supabase
+(`message`, `details`, `hint`, `code`) beserta saran penyebabnya.
 
 ## Halaman admin
 

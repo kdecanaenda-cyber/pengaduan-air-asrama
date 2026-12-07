@@ -6,9 +6,10 @@
 //   supaya website tetap bisa dicoba tanpa Supabase.
 // - Jika tidak di-set di produksi: error, agar laporan tidak hilang diam-diam.
 
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomUUID } from "crypto";
 import type { DataPengaduan, StatusLaporan } from "./pengaduan";
+import { KonfigurasiSupabaseError, supabaseServer } from "./supabase";
 
 export const BUCKET_FOTO = "foto-laporan";
 
@@ -29,15 +30,73 @@ export type Laporan = {
 
 export class DatabaseBelumSiapError extends Error {}
 
-let supabase: SupabaseClient | null = null;
+/** Detail error asli dari Supabase, untuk ditampilkan di respons API. */
+export type DetailErrorSupabase = {
+  langkah: string;
+  message: string;
+  details: string | null;
+  hint: string | null;
+  code: string | null;
+  saran: string | null;
+};
+
+export class SupabaseOperasiError extends Error {
+  constructor(public detail: DetailErrorSupabase) {
+    super(`${detail.langkah}: ${detail.message}`);
+  }
+}
+
+type ErrorMentah = {
+  message?: string;
+  details?: string | null;
+  hint?: string | null;
+  code?: string | null;
+  status?: number | string;
+  statusCode?: number | string;
+  error?: string;
+};
+
+/** Tebakan penyebab umum berdasarkan kode/pesan error Supabase. */
+function saranUntuk(e: ErrorMentah): string | null {
+  const m = `${e.message ?? ""} ${e.details ?? ""} ${e.error ?? ""}`.toLowerCase();
+  const code = String(e.code ?? "");
+  if (code === "42501" || m.includes("row-level security"))
+    return "Ditolak RLS: kunci yang dipakai bukan service_role/secret key. Periksa SUPABASE_SERVICE_ROLE_KEY di Vercel.";
+  if (m.includes("invalid api key") || m.includes("invalid jwt") || m.includes("unauthorized") || m.includes("signature"))
+    return "Kunci API ditolak: pastikan SUPABASE_SERVICE_ROLE_KEY lengkap dan berasal dari project yang sama dengan SUPABASE_URL.";
+  if (code === "PGRST205" || code === "42P01" || m.includes("could not find the table") || m.includes("does not exist"))
+    return "Tabel 'laporan' belum ada: jalankan supabase/schema.sql di SQL Editor Supabase.";
+  if (code === "PGRST204" || m.includes("could not find the") && m.includes("column"))
+    return "Nama kolom tidak cocok: jalankan ulang supabase/schema.sql agar struktur tabel sesuai.";
+  if (code === "23514")
+    return "Nilai melanggar CHECK constraint (jenis/status): pastikan schema.sql versi terbaru sudah dijalankan.";
+  if (m.includes("bucket not found"))
+    return "Bucket 'foto-laporan' belum ada: jalankan bagian bucket di supabase/schema.sql atau buat lewat menu Storage.";
+  if (m.includes("fetch failed") || m.includes("enotfound") || m.includes("getaddrinfo"))
+    return "Server Supabase tidak terjangkau: periksa SUPABASE_URL (contoh: https://abcdefgh.supabase.co) dan pastikan project tidak di-pause.";
+  return null;
+}
+
+function bungkusError(langkah: string, e: ErrorMentah): SupabaseOperasiError {
+  return new SupabaseOperasiError({
+    langkah,
+    message: e.message || e.error || "Error tanpa pesan dari Supabase.",
+    details: e.details ?? null,
+    hint: e.hint ?? null,
+    code: e.code ? String(e.code) : e.statusCode ? `HTTP ${e.statusCode}` : e.status ? `HTTP ${e.status}` : null,
+    saran: saranUntuk(e),
+  });
+}
 
 function db(): SupabaseClient | null {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (url && key) {
-    supabase ??= createClient(url, key, { auth: { persistSession: false } });
-    return supabase;
+  let conf;
+  try {
+    conf = supabaseServer();
+  } catch (err) {
+    if (err instanceof KonfigurasiSupabaseError) throw new DatabaseBelumSiapError(err.message);
+    throw err;
   }
+  if (conf) return conf.client;
   if (process.env.NODE_ENV === "production") {
     throw new DatabaseBelumSiapError(
       "SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY belum di-set di environment variables.",
@@ -90,13 +149,13 @@ export async function simpanLaporan(data: DataPengaduan, foto: File | null): Pro
     const { error } = await client.storage
       .from(BUCKET_FOTO)
       .upload(foto_path, Buffer.from(await foto.arrayBuffer()), { contentType: foto.type });
-    if (error) throw new Error(`Gagal mengunggah foto: ${error.message}`);
+    if (error) throw bungkusError("Upload foto ke Storage (bucket foto-laporan)", error as ErrorMentah);
   }
 
   const { error } = await client.from("laporan").insert({ nomor_tiket, ...data, foto_path });
   if (error) {
     if (foto_path) await client.storage.from(BUCKET_FOTO).remove([foto_path]);
-    throw new Error(`Gagal menyimpan laporan: ${error.message}`);
+    throw bungkusError("Insert ke tabel laporan", error);
   }
   return nomor_tiket;
 }
@@ -113,7 +172,7 @@ export async function daftarLaporan(
     .select("*")
     .order("dibuat_pada", { ascending: false })
     .limit(batas);
-  if (error) throw new Error(`Gagal membaca laporan: ${error.message}`);
+  if (error) throw bungkusError("Membaca tabel laporan", error);
   const rows = (data ?? []) as Laporan[];
 
   const paths = rows.map((r) => r.foto_path).filter((p): p is string => !!p);
@@ -140,6 +199,6 @@ export async function ubahStatus(id: string, status: StatusLaporan): Promise<Lap
     .eq("id", id)
     .select()
     .maybeSingle();
-  if (error) throw new Error(`Gagal mengubah status: ${error.message}`);
+  if (error) throw bungkusError("Mengubah status laporan", error);
   return data as Laporan | null;
 }

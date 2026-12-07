@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { validasiPengaduan, type DataPengaduan } from "@/lib/pengaduan";
-import { DatabaseBelumSiapError, simpanLaporan } from "@/lib/db";
+import { DatabaseBelumSiapError, SupabaseOperasiError, simpanLaporan } from "@/lib/db";
 
 // Tidak menulis ke filesystem — aman untuk Vercel. Data disimpan ke Supabase (lihat lib/db.ts).
 export const runtime = "nodejs";
@@ -42,14 +42,37 @@ export async function POST(req: Request) {
     return NextResponse.json({ id, message: "Laporan berhasil dikirim." }, { status: 201 });
   } catch (err) {
     console.error("[pengaduan] gagal menyimpan laporan:", err);
-    const belumSiap = err instanceof DatabaseBelumSiapError;
+
+    // Konfigurasi Supabase belum di-set / salah (pesan ini tidak memuat isi kunci).
+    if (err instanceof DatabaseBelumSiapError) {
+      return NextResponse.json(
+        {
+          message: "Layanan laporan belum siap (konfigurasi database belum benar).",
+          detail: { langkah: "Konfigurasi Supabase", message: err.message },
+        },
+        { status: 503 },
+      );
+    }
+
+    // Error asli dari Supabase (message, details, hint, code) + saran penyebab.
+    // TODO: setelah semuanya berjalan stabil, pertimbangkan untuk menyembunyikan `detail`
+    // dari pengunjung umum (cukup dicatat di log Vercel).
+    if (err instanceof SupabaseOperasiError) {
+      return NextResponse.json(
+        { message: "Terjadi kesalahan di server saat menyimpan laporan.", detail: err.detail },
+        { status: 500 },
+      );
+    }
+
     return NextResponse.json(
       {
-        message: belumSiap
-          ? "Layanan laporan belum siap (database belum dikonfigurasi). Hubungi pengelola asrama."
-          : "Terjadi kesalahan di server saat menyimpan laporan. Coba lagi beberapa saat lagi.",
+        message: "Terjadi kesalahan di server saat menyimpan laporan.",
+        detail: {
+          langkah: "Server",
+          message: err instanceof Error ? err.message : String(err),
+        },
       },
-      { status: belumSiap ? 503 : 500 },
+      { status: 500 },
     );
   }
 }

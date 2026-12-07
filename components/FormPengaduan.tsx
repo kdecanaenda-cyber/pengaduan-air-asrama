@@ -95,7 +95,12 @@ export default function FormPengaduan() {
       const res = await fetch("/api/pengaduan", { method: "POST", body: fd });
 
       // Respons bisa saja bukan JSON (mis. 413 dari platform hosting), jadi parse dengan aman.
-      const json: { id?: string; message?: string; errors?: ErrorPengaduan } = await res
+      const json: {
+        id?: string;
+        message?: string;
+        errors?: ErrorPengaduan;
+        detail?: Partial<Record<"langkah" | "message" | "details" | "hint" | "code" | "saran", string | null>>;
+      } = await res
         .json()
         .catch(() => ({}));
 
@@ -107,7 +112,22 @@ export default function FormPengaduan() {
             res.status === 413
               ? "Ukuran foto terlalu besar untuk dikirim. Gunakan foto maksimal 4 MB."
               : json.message ?? `Laporan gagal dikirim (kode ${res.status}). Coba lagi beberapa saat lagi.`,
-          detail: Object.values(fieldErrors).filter((v): v is string => !!v),
+          detail: [
+            ...Object.values(fieldErrors).filter((v): v is string => !!v),
+            // Detail error dari server/Supabase (jika ada) agar penyebabnya terlihat jelas.
+            ...(
+              [
+                ["Tahap", json.detail?.langkah],
+                ["Pesan", json.detail?.message],
+                ["Detail", json.detail?.details],
+                ["Hint", json.detail?.hint],
+                ["Kode", json.detail?.code],
+                ["Saran", json.detail?.saran],
+              ] as const
+            )
+              .filter(([, v]) => !!v)
+              .map(([k, v]) => `${k}: ${v}`),
+          ],
         });
         setStatus("gagal");
         return;
@@ -302,7 +322,9 @@ export default function FormPengaduan() {
                   {pesanGagal.detail.length > 0 && (
                     <ul className="mt-2 list-disc space-y-1 pl-5">
                       {pesanGagal.detail.map((d) => (
-                        <li key={d}>{d}</li>
+                        <li key={d} className="break-words">
+                          {d}
+                        </li>
                       ))}
                     </ul>
                   )}
